@@ -1,0 +1,213 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MINI 4WD WORLD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101722;font-family:Arial;color:white}
+canvas{display:block}
+#hud{position:absolute;top:12px;left:12px;z-index:2}
+#hud h2{margin:0;color:#36d9ff}
+#hud p{font-size:12px}
+#controls{position:absolute;bottom:25px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 20px;z-index:3}
+button{background:#172d45;color:white;border:2px solid #36d9ff;border-radius:12px;padding:17px;font-size:17px;font-weight:bold;touch-action:none}
+#gas{background:#087b65}
+</style>
+</head>
+<body>
+<div id="hud">
+<h2>MINI 4WD WORLD</h2>
+<p>3D RACING PROTOTYPE</p>
+<p id="speed">SPEED: 0 KM/H</p>
+</div>
+<div id="controls">
+<button id="left">◀ KIRI</button>
+<button id="gas">GAS ▲</button>
+<button id="right">KANAN ▶</button>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc8e5);
+scene.fog=new THREE.Fog(0x9bc8e5,45,100);
+
+const camera=new THREE.PerspectiveCamera(
+60,innerWidth/innerHeight,0.1,200
+);
+camera.position.set(0,19,25);
+camera.lookAt(0,0,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x526070,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,20,10);
+sun.castShadow=true;
+scene.add(sun);
+
+// LANTAI
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(100,100),
+new THREE.MeshStandardMaterial({color:0x337447})
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-0.2;
+scene.add(ground);
+
+// LINTASAN OVAL
+const rx=16,rz=10;
+for(let i=0;i<100;i++){
+const a=i/100*Math.PI*2;
+const b=(i+1)/100*Math.PI*2;
+const x=(rx+rz)/2;
+const z=(rx+rz)/2;
+const mid=(a+b)/2;
+const length=Math.sqrt(
+(rx*(Math.cos(b)-Math.cos(a)))**2+
+(rz*(Math.sin(b)-Math.sin(a)))**2
+);
+const road=new THREE.Mesh(
+new THREE.BoxGeometry(4.5,0.25,length+0.15),
+new THREE.MeshStandardMaterial({color:0x303741})
+);
+road.position.set(rx*Math.cos(mid),0,rz*Math.sin(mid));
+road.rotation.y=-Math.atan2(
+rz*Math.cos(mid),-rx*Math.sin(mid)
+);
+road.receiveShadow=true;
+scene.add(road);
+}
+
+// GARIS PEMBATAS
+function line(rx2,rz2,color){
+const pts=[];
+for(let i=0;i<=150;i++){
+const a=i/150*Math.PI*2;
+pts.push(new THREE.Vector3(
+rx2*Math.cos(a),0.17,rz2*Math.sin(a)
+));
+}
+const geo=new THREE.BufferGeometry().setFromPoints(pts);
+scene.add(new THREE.LineLoop(geo,
+new THREE.LineBasicMaterial({color})));
+}
+line(18.3,12.3,0xffffff);
+line(13.7,7.7,0xffffff);
+
+// MOBIL MINI 4WD
+const car=new THREE.Group();
+scene.add(car);
+
+function part(w,h,d,color,x,y,z){
+const m=new THREE.Mesh(
+new THREE.BoxGeometry(w,h,d),
+new THREE.MeshStandardMaterial({color,roughness:0.45})
+);
+m.position.set(x,y,z);
+m.castShadow=true;
+car.add(m);
+return m;
+}
+
+// CHASSIS
+part(1.5,0.35,2.8,0x111827,0,0.45,0);
+// BODY
+part(1.35,0.45,1.8,0xff2020,0,0.85,-0.15);
+// COCKPIT
+part(0.9,0.3,0.8,0x202b40,0,1.18,-0.2);
+
+// RODA
+for(const x of [-0.85,0.85]){
+for(const z of [-0.9,0.9]){
+const wheel=new THREE.Mesh(
+new THREE.CylinderGeometry(0.38,0.38,0.22,16),
+new THREE.MeshStandardMaterial({color:0x080808})
+);
+wheel.rotation.z=Math.PI/2;
+wheel.position.set(x,0.4,z);
+car.add(wheel);
+}
+}
+
+// ROLLER
+for(const x of [-0.95,0.95]){
+const roller=new THREE.Mesh(
+new THREE.CylinderGeometry(0.16,0.16,0.12,16),
+new THREE.MeshStandardMaterial({color:0x00dfff})
+);
+roller.rotation.z=Math.PI/2;
+roller.position.set(x,0.55,1.4);
+car.add(roller);
+}
+
+// POSISI AWAL
+car.position.set(16,0,0);
+car.rotation.y=Math.PI/2;
+
+// KONTROL
+let gas=false,left=false,right=false;
+function hold(id,fn){
+const el=document.getElementById(id);
+el.addEventListener('pointerdown',e=>{
+e.preventDefault();fn(true);
+});
+el.addEventListener('pointerup',()=>fn(false));
+el.addEventListener('pointerleave',()=>fn(false));
+el.addEventListener('pointercancel',()=>fn(false));
+}
+hold('gas',v=>gas=v);
+hold('left',v=>left=v);
+hold('right',v=>right=v);
+
+let speed=0;
+const clock=new THREE.Clock();
+
+function animate(){
+requestAnimationFrame(animate);
+const dt=Math.min(clock.getDelta(),0.04);
+
+if(gas)speed=Math.min(speed+15*dt,35);
+else speed=Math.max(speed-8*dt,0);
+
+if(speed>0){
+if(left)car.rotation.y+=1.7*dt;
+if(right)car.rotation.y-=1.7*dt;
+car.position.x+=Math.sin(car.rotation.y)*speed*dt*0.1;
+car.position.z+=Math.cos(car.rotation.y)*speed*dt*0.1;
+}
+
+camera.position.x=car.position.x+13;
+camera.position.z=car.position.z+17;
+camera.lookAt(car.position.x,0,car.position.z);
+
+document.getElementById('speed').textContent=
+'SPEED: '+Math.round(speed)+' KM/H';
+
+renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
